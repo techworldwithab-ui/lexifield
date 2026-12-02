@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - Lexifield-GitHub-Pages.zip
+      - app.js
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -28,6 +29,7 @@ jobs:
       - name: Extract and verify the static site
         run: |
           unzip -q Lexifield-GitHub-Pages.zip -d site
+          cp app.js site/app.js
           test -f site/index.html
           test "$(find site/pictures -maxdepth 1 -name '*.webp' | wc -l)" -eq 1000
       - uses: actions/configure-pages@v5
