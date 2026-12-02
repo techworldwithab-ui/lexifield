@@ -100,6 +100,8 @@ function renderBank(review){
 }
 const date=new Date(),daily=words[(Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000)%words.length)];
 let session=null;
+let lastRandomDeck = -1;
+const randomDeckButton = () => btn('Random deck', 'randomdeck', 'primary');
 function go(hash){if(location.hash==='#'+hash)render();else location.hash=hash;window.scrollTo(0,0)}
 function render(){let route=location.hash.slice(1)||'studio';nav.innerHTML=['studio','bank','review'].map((r,i)=>btn(['Study studio','Word bank','Review list'][i],'go:'+r,'navbtn '+((r===route||(r==='studio'&&['session','decks'].includes(route)))?'active':''))).join('');
 if(route==='session'&&session){showSession();return}
@@ -113,15 +115,39 @@ if (route.startsWith('word/')) {
 }
 if(route==='bank'||route==='review'){renderBank(route==='review');return}
 if(route==='decks'){
-  app.innerHTML=panel('Study decks','Start with the three introductory decks, then explore the alphabetical collection.')+`<div class="sectiontitle"><h2>All decks</h2><small>${decks.length} decks · ${words.length.toLocaleString('en-US')} words</small></div><div class="grid">${decks.slice(deckPage*9,deckPage*9+9).map((_,i)=>deckCard(deckPage*9+i)).join('')}</div>${pager(deckPage,Math.ceil(decks.length/9),'deckpage')}`;return;
+  app.innerHTML=panel('Study decks','Start with the three introductory decks, then explore the alphabetical collection.')+`<div class="actions">${randomDeckButton()}</div><div class="sectiontitle"><h2>All decks</h2><small>${decks.length} decks · ${words.length.toLocaleString('en-US')} words</small></div><div class="grid">${decks.slice(deckPage*9,deckPage*9+9).map((_,i)=>deckCard(deckPage*9+i)).join('')}</div>${pager(deckPage,Math.ceil(decks.length/9),'deckpage')}`;return;
 }
-app.innerHTML=panel('Vocabulary studio',`Learn ${words.length.toLocaleString('en-US')} GRE words with illustrated flashcards and sentence practice.`)+`<section class="hero"><img src="botanical.svg" alt=""><div class="meta">✧ &nbsp; Word of the day</div><h2>${clean(daily.word)}</h2><span class="pos">${clean(daily.pos)}</span><p class="meaning">${clean(daily.def)}</p>${btn('Explore word','go:word/'+daily.i,'primary')}</section><div class="sectiontitle"><h2>Study decks</h2>${btn('Browse all '+decks.length+' decks','go:decks','textbutton')}</div><div class="grid">${[0,1,2].map(deckCard).join('')}</div><div class="sectiontitle"><h2>Illustrated word bank</h2>${btn('View all words','go:bank','textbutton')}</div><div class="tiles">${[0,21,53].map(i=>wordTile(words[i])).join('')}</div>`;}
+app.innerHTML=panel('Vocabulary studio',`Learn ${words.length.toLocaleString('en-US')} GRE words with illustrated flashcards and sentence practice.`)+`<section class="hero"><img src="botanical.svg" alt=""><div class="meta">✧ &nbsp; Word of the day</div><h2>${clean(daily.word)}</h2><span class="pos">${clean(daily.pos)}</span><p class="meaning">${clean(daily.def)}</p>${btn('Explore word','go:word/'+daily.i,'primary')}</section><div class="sectiontitle"><h2>Study decks</h2></div><div class="actions">${randomDeckButton()}${btn('Browse all '+decks.length+' decks','go:decks')}</div><div class="grid" style="margin-top:16px">${[0,1,2].map(deckCard).join('')}</div><div class="sectiontitle"><h2>Illustrated word bank</h2>${btn('View all words','go:bank','textbutton')}</div><div class="tiles">${[0,21,53].map(i=>wordTile(words[i])).join('')}</div>`;}
 function sentence(w){return w.example.replace('___',w.example.startsWith('___')?w.word:w.word.toLowerCase())}
 function saveButton(w){return btn(state.saved.includes(w.i)?'Remove from review':'Save for review','save:'+w.i)}
 function wordCard(w){return `<article class="card word-view"><span class="meta">${clean(decks[w.deck])}</span><h1 class="big" tabindex="-1">${clean(w.word)}</h1><span class="pos">${w.pos}</span><p>${clean(w.def)}</p>${mnemonic(w)}<blockquote>${clean(sentence(w))}</blockquote><div class="actions">${saveButton(w)}${btn('Practice this word','single:'+w.i,'primary')}</div></article>`}
 function shuffle(arr){let a=[...arr];for(let j=a.length-1;j>0;j--){let k=Math.floor(Math.random()*(j+1));[a[j],a[k]]=[a[k],a[j]]}return a}
-function start(ids,title,isDeck=false){session={ids,title,isDeck,index:0,reveal:false,mode:'card',answer:null,options:[]};go('session')}
-function showSession(){let s=session,w=words[s.ids[s.index]],back=btn('Back to studio','go:studio','link');if(!w){app.innerHTML=back+panel('Session complete',`You reviewed ${s.ids.length} ${s.ids.length===1?'word':'words'} in ${s.title}.`)+btn('Choose a deck','go:studio','primary');return}
+function start(ids, title, deckId = null, shuffled = false) {
+  session = {ids, title, deckId, shuffled, index: 0, reveal: false, mode: 'card', answer: null, options: []};
+  go('session');
+}
+
+function startDeck(deckId, shuffled = false) {
+  const ids = deckWords(deckId).map(word => word.i);
+  start(shuffled ? shuffle(ids) : ids, decks[deckId], deckId, shuffled);
+}
+
+function startRandomDeck() {
+  const previous = decks.length > 1 ? lastRandomDeck : -1;
+  const choices = Array.from(decks.keys()).filter(id => id !== previous);
+  lastRandomDeck = choices[Math.floor(Math.random() * choices.length)];
+  startDeck(lastRandomDeck, true);
+}
+function showSession() {
+const s = session;
+const w = words[s.ids[s.index]];
+const isDeck = s.deckId !== null;
+const back = btn('Back to studio', 'go:studio', 'link');
+if (!w) {
+  app.innerHTML = back + panel('Session complete', `You reviewed ${s.ids.length} ${s.ids.length === 1 ? 'word' : 'words'} in ${clean(s.title)}.`) +
+    (isDeck ? `<div class="actions">${randomDeckButton()}${btn('Choose a deck', 'go:decks')}</div>` : btn('Choose a deck', 'go:studio', 'primary'));
+  return;
+}
 const isQuiz = s.mode === 'quiz';
 const nextButton = btn(s.index === s.ids.length - 1 ? 'Finish deck' : 'Next word', 'next', 'primary');
 const options = isQuiz ? s.options.map(i => {
@@ -130,15 +156,22 @@ const options = isQuiz ? s.options.map(i => {
   return `<button ${answered ? 'disabled' : ''} class="option ${result}" data-act="answer:${i}">${clean(words[i].word)}</button>`;
 }).join('') : '';
 const quiz = `<blockquote>${clean(w.example)}</blockquote>${options}${s.answer !== null
-  ? `<p role="status"><b>${s.answer === w.i ? 'Correct.' : 'The answer is ' + clean(w.word.toLowerCase()) + '.'}</b> ${clean(w.def)}</p>${mnemonic(w)}${s.isDeck ? nextButton : btn('Continue', 'next', 'primary')}` : ''}`;
+  ? `<p role="status"><b>${s.answer === w.i ? 'Correct.' : 'The answer is ' + clean(w.word.toLowerCase()) + '.'}</b> ${clean(w.def)}</p>${mnemonic(w)}${isDeck ? nextButton : btn('Continue', 'next', 'primary')}` : ''}`;
 const flashcard = `<h2 class="big">${clean(w.word)}</h2><span class="pos">${clean(w.pos)}</span>${mnemonic(w,s.reveal)}
   ${s.reveal ? `<p>${clean(w.def)}</p><blockquote>${clean(sentence(w))}</blockquote>` : ''}
-  <div class="actions">${s.reveal ? btn('Practice sentence','quiz','primary') : btn('Reveal meaning','reveal','primary')}${saveButton(w)}${s.isDeck ? '' : btn('Skip word','next','link')}</div>`;
-app.innerHTML = back + panel(clean(s.title), `Word ${s.index + 1} of ${s.ids.length}`) +
-  (s.isDeck && (!isQuiz || s.answer === null) ? `<div class="actions">${nextButton}</div>` : '') +
+  <div class="actions">${s.reveal ? btn('Practice sentence','quiz','primary') : btn('Reveal meaning','reveal','primary')}${saveButton(w)}${isDeck ? '' : btn('Skip word','next','link')}</div>`;
+const shuffleButton = isDeck && s.index === 0 && !isQuiz ? btn('Shuffle this deck', 'shuffledeck') : '';
+const position = `Word ${s.index + 1} of ${s.ids.length}${s.shuffled ? ' · Shuffled' : ''}`;
+app.innerHTML = back + panel(clean(s.title), position) +
+  (isDeck && (!isQuiz || s.answer === null) ? `<div class="actions">${nextButton}${shuffleButton}</div>` : '') +
   `<article class="card"><span class="meta">${isQuiz ? 'Sentence practice' : 'Flashcard'}</span>${isQuiz ? quiz : flashcard}</article>`;
 }
 document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b)return;let [act,v]=b.dataset.act.split(':'),i=Number(v),s=session;
+if (act === 'randomdeck') { startRandomDeck(); return; }
+if (act === 'shuffledeck' && s?.deckId != null && s.index === 0 && s.mode === 'card') {
+  startDeck(s.deckId, true);
+  return;
+}
 if (act === 'wordstep') { if (!b.disabled) moveWord(i); return; }
 if (act === 'wordback') {
   const view = openWord();
@@ -149,7 +182,7 @@ if (act === 'wordback') {
   go(view.source || 'bank');
   return;
 }
-if(act==='go'){if(v==='review'||(v==='bank'&&!location.hash.startsWith('#word/'))){bankPage=0;query=''}go(v);return}if(act==='deckpage'||act==='bankpage'){if(b.disabled)return;if(act==='deckpage')deckPage=i;else bankPage=i;render();window.scrollTo(0,0);return}if(act==='deck'){start(deckWords(i).map(w=>w.i),decks[i],true);return}if(act==='practice'){start([...state.saved],'Saved words');return}if(act==='single'){start([i],words[i].word);return}if(act==='save'){state.saved=state.saved.includes(i)?state.saved.filter(n=>n!==i):[...state.saved,i];persist();render();return}
+if(act==='go'){if(v==='review'||(v==='bank'&&!location.hash.startsWith('#word/'))){bankPage=0;query=''}go(v);return}if(act==='deckpage'||act==='bankpage'){if(b.disabled)return;if(act==='deckpage')deckPage=i;else bankPage=i;render();window.scrollTo(0,0);return}if(act==='deck'){startDeck(i);return}if(act==='practice'){start([...state.saved],'Saved words');return}if(act==='single'){start([i],words[i].word);return}if(act==='save'){state.saved=state.saved.includes(i)?state.saved.filter(n=>n!==i):[...state.saved,i];persist();render();return}
 if(!s)return;let w=words[s.ids[s.index]];if(act==='reveal')s.reveal=true;if(act==='quiz'){s.mode='quiz';const choices=shuffle(words.filter(x=>x.i!==w.i));const peers=choices.filter(x=>x.pos===w.pos);s.options=shuffle([w.i,...[...peers,...choices.filter(x=>x.pos!==w.pos)].slice(0,3).map(x=>x.i)])}if(act==='answer'){if(s.answer!==null)return;s.answer=i;if(i===w.i&&!state.known.includes(i))state.known.push(i);if(i!==w.i){state.known=state.known.filter(n=>n!==w.i);if(!state.saved.includes(w.i))state.saved.push(w.i)}persist()}if(act==='next'){window.scrollTo(0,0);s.index++;s.mode='card';s.reveal=false;s.answer=null}showSession()});
 document.addEventListener('keydown', e => {
   if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.altKey || e.metaKey || e.ctrlKey ||
